@@ -11,6 +11,8 @@
   if (!$('side')) document.body.insertAdjacentHTML('beforeend', '<div id="side"><button id="btn-undo" type="button">撤销</button><button id="btn-bake" type="button">固化</button><button id="btn-box" type="button">框选</button><span id="lay-top" class="lay"></span><button id="lay-bg" type="button" class="lay"></button></div>');
   if (!$('btn-box')) $('side').insertAdjacentHTML('beforeend', '<button id="btn-box" type="button">框选</button>');
   if (!$('btn-style')) $('side').insertAdjacentHTML('beforeend', '<button id="btn-style" type="button">画风</button>');
+  if (!$('btn-yi') && $('btn-sound')) $('btn-sound').insertAdjacentHTML('beforebegin', '<button id="btn-yi" type="button" aria-pressed="false">意境</button>');
+  if (!$('yi')) document.body.insertAdjacentHTML('beforeend', '<div id="yi" aria-label="诗笺：写一句诗，回车成境"><span class="lab">意境</span><span class="txt" id="yi-txt" aria-live="polite"></span><button id="yi-go" type="button" data-tip="按韵律找到相近的句子，化成画（回车）">成境</button><button id="yi-x" type="button" data-tip="清掉这一句（Esc）">清</button></div>');
   if (!$('guide')) document.body.insertAdjacentHTML('beforeend', '<div id="guide"><svg id="guide-svg"></svg><button type="button" id="guide-ok">开始</button></div>');
   const inkCanvas = $('ink'), stage = $('stage'), ime = $('ime');
   const ctx = stage.getContext('2d');
@@ -116,12 +118,12 @@
     const pair = Lex.matchPair(key, present);
     if (pair) { showPair(pair, key); setTimeout(() => Audio.play('pair'), 900); }
     const v = Lex.verseFor(key, present, state.verse);
-    if (v && !state.auto && !egg) showVerse(v, present);
+    if (v && !state.auto && !egg && !(state.verseLock > performance.now())) showVerse(v, present);   // 意境成境时题的那一句先留着
   }
 
   /* ---------- 右侧竖题 ---------- */
   const verseEl = $('verse');
-  function showVerse(L, present, src, by) {      // src：题句旁的落款；by：留影上的落款（都缺省为《声律启蒙》）
+  function showVerse(L, present, src, by, extra) {   // extra：额外的小注（意境用它说明为什么是这一句）      // src：题句旁的落款；by：留影上的落款（都缺省为《声律启蒙》）
     if (!L) { verseEl.classList.add('leaving'); state.verse = ''; return; }
     state.verse = L.text; state.verseBy = by || '《声律启蒙》';
     verseEl.classList.remove('leaving');
@@ -140,7 +142,7 @@
     const s = document.createElement('div'); s.className = 'src';
     s.textContent = src || ('声律启蒙 · ' + L.rhyme);
     verseEl.appendChild(s);
-    const ns = (!src || src.indexOf('声律启蒙') === 0) ? Lex.notesFor(L.text) : [];   // 句中的典故，小字注在题句左侧
+    const ns = (extra || []).concat((!src || src.indexOf('声律启蒙') === 0) ? Lex.notesFor(L.text) : []).slice(0, 4);   // 句中的典故，小字注在题句左侧
     if (ns.length) {
       const box = document.createElement('div'); box.className = 'note';
       for (const n of ns) {
@@ -184,6 +186,7 @@
         b.addEventListener('pointerdown', (e) => { if (e.button === 0) dockDrag = { ch, x: e.clientX, y: e.clientY, on: false, touch: e.pointerType === 'touch' }; });
         b.addEventListener('click', () => {
           if (performance.now() < skipClick) return;       // 刚才那一下是拖，不是点
+          if (state.yi) { yiPush(ch); ime.focus({ preventScroll: true }); return; }   // 意境：点字入笺
           wake(); yieldAuto();
           const p = world.placeFor(ch);
           commit(ch, p.x, p.y);
@@ -253,6 +256,7 @@
   $('btn-trace').addEventListener('click', () => { state.trace = !state.trace; applyModes(); });
   $('btn-hand').addEventListener('click', () => { state.hand = !state.hand; applyModes(); });
   $('btn-pinyin').addEventListener('click', () => { state.pinyin = !state.pinyin; applyModes(); ime.focus({ preventScroll: true }); });
+  $('btn-yi').addEventListener('click', () => { setYi(!state.yi); ime.focus({ preventScroll: true }); });
   const touchOnly = !window.matchMedia('(hover: hover)').matches;
   function applyModes() {
     press($('btn-trace'), state.trace); press($('btn-hand'), state.hand); press($('btn-pinyin'), state.pinyin);
@@ -417,13 +421,14 @@
   }, { passive: false });
 
   /* 第一次进来蒙一层引导：蒙版上给真实的按键开窗，每个键拉一条引线到一句说明。只出现一次（记在本机） */
-  const guideEl = $('guide'), guideSvg = $('guide-svg'), GUIDE = 'ciyuan.guide2';     // 引导添了新内容，换个名字让它再出现一次
+  const guideEl = $('guide'), guideSvg = $('guide-svg'), GUIDE = 'ciyuan.guide3';     // 引导添了新内容，换个名字让它再出现一次
   const TIPS = {
     'btn-scroll': '把一篇古文演成手卷，补上缺的字，画才往下走',
     'btn-auto': '它自己取《声律启蒙》写成画；你一动笔它就停',
     'btn-trace': '字先从楷书退回甲骨文，再化形',
     'btn-hand': '手写：在纸上写一个字，停笔即认',
     'btn-pinyin': '拼音：直接敲 shan、yue、long 出字',
+    'btn-yi': '写一句诗，按韵律找到相近的句子，化成一幅画',
     'btn-sound': '声音：古琴、古筝、琵琶、笛箫',
     'btn-shot': '存一张画'
   };
@@ -454,7 +459,7 @@
     const narrow = W < 760, row = narrow ? 21 : 26;
     const rectOf = (id) => { const b = $(id); return b && b.offsetParent ? b.getBoundingClientRect() : null; };
     let y = tools.y + tools.h + (narrow ? 8 : 12);
-    for (const [cap, ids] of [['看卷', ['btn-scroll']], ['落字的法子', ['btn-auto', 'btn-trace', 'btn-hand', 'btn-pinyin']], ['声与影', ['btn-sound', 'btn-shot']]]) {
+    for (const [cap, ids] of [['看卷', ['btn-scroll']], ['落字的法子', ['btn-auto', 'btn-trace', 'btn-hand', 'btn-pinyin', 'btn-yi']], ['声与影', ['btn-sound', 'btn-shot']]]) {
       const before = guideSvg.lastChild, texts = [], yCap = y + row * 0.62;
       y += row * 1.5;
       for (const id of ids) {
@@ -704,6 +709,7 @@
   Hand.onCommit = (ch, cx, cy, pts) => {
     wake();
     if (Scroll.active) { if (!Scroll.answer(ch, 'hand', pts)) Hand.onReject(Hand.strokes.map((s) => s.p)); return; }
+    if (state.yi) { yiPush(ch); return; }             // 意境：认出的字入笺
     yieldAuto();
     commit(ch, cx, cy, undefined, pts);
   };
@@ -718,33 +724,85 @@
   /* ---------- 字：键盘与输入法 ---------- */
   let composing = false;
   const isHan = (c) => /[㐀-鿿豈-﫿]/.test(c);
+  /* ---------- 意境：写一句诗，按韵律找到相近的句子，把句中的意象化成画 ----------
+   * 诗笺里的字从四路来：内置拼音（意境里能敲出库中任何字）、手写（认得出的是能活的那些字）、系统输入法与粘贴、点字钮。
+   * 回车成境；同一句再按回车，换一句相近的。
+   */
+  const yiEl = $('yi'), yiTxt = $('yi-txt'), yi = { buf: '', q: null, last: [], done: false };
+  function yiRender() { yiTxt.textContent = yi.buf; }
+  function yiPush(s) {
+    if (yi.done) { yi.buf = ''; yi.last = []; yi.done = false; }     // 上一句已成境：这是新的一句
+    for (const c of Array.from(s)) if (isHan(c) && Array.from(yi.buf).length < 21) yi.buf += c;
+    yiRender(); wake();
+  }
+  function setYi(on) {
+    state.yi = !!on && !!MS.Yi;
+    press($('btn-yi'), state.yi); document.body.classList.toggle('yi', state.yi); yiEl.classList.toggle('show', state.yi);
+    if (state.yi) yieldAuto(); else { yi.buf = ''; yi.done = false; yi.last = []; pyClear(); yiRender(); }
+  }
+  function yiGo() {
+    if (!MS.Yi || !yi.buf || Scroll.active) return null;
+    const m = MS.Yi.match(yi.buf, yi.last);
+    if (!m) { yiEl.classList.remove('miss'); void yiEl.offsetWidth; yiEl.classList.add('miss'); return null; }
+    yi.last.push(m.text); if (yi.last.length > 6) yi.last.shift();
+    yi.done = true; wake(); yieldAuto();
+    const had = world.count(1) > 0;
+    if (had) { const before = snap(); world.clear(); record(before); refreshDock(); }
+    const list = m.images.filter((c) => MS.CHARS[c] && MS.CHARS[c].kind !== 'clear'), gap = state.trace ? 3.1 : 1.7;
+    if (world.night && list.indexOf('夜') < 0 && list.indexOf('昼') < 0) list.unshift('昼');   // 上一幅是夜，这一句里没有夜：先回到白昼
+    yi.q = { list, i: 0, t: had ? 2.4 : 0.4, gap };
+    state.verseLock = performance.now() + ((had ? 2.4 : 0.4) + list.length * gap + 7) * 1000;
+    const notes = [];
+    if (!m.exact) notes.push({ key: '和', text: '「' + m.input + '」' + (m.why ? '——' + m.why : '') });
+    notes.push({ key: '律', text: (m.group ? '末字入' + m.group + '韵。' : '') + '平仄：' + m.tones });
+    showVerse({ text: m.text, rhyme: m.rhyme || '' }, new Set(list), m.src, m.by, notes);
+    Audio.play('pair');
+    return m;
+  }
+  function tickYi(dt) {
+    const q = yi.q; if (!q) return;
+    if (state.auto || Scroll.active) { yi.q = null; return; }
+    q.t -= dt; if (q.t > 0) return;
+    const ch = q.list[q.i++];
+    if (!ch) { yi.q = null; return; }
+    const p = world.placeFor(ch); commit(ch, p.x, p.y); q.t = q.gap;
+  }
+  $('yi-go').addEventListener('click', () => { yiGo(); ime.focus({ preventScroll: true }); });
+  $('yi-x').addEventListener('click', () => { yi.buf = ''; yi.done = false; yi.last = []; yiRender(); ime.focus({ preventScroll: true }); });
+  if (!MS.Yi) $('btn-yi').style.display = 'none';
+  MS.yi = (text) => { if (!state.yi) setYi(true); yi.buf = ''; yi.done = false; yi.last = []; yiPush(text); return yiGo(); };
   /* 拟声（内置拼音）：只认首页能活的字。字母进缓冲，空格 / 数字选字，整拼唯一时自动落字 */
-  const py = { buf: '', list: [], timer: 0, x: 0, y: 0 }, pyEl = $('py');
+  const py = { buf: '', list: [], timer: 0, x: 0, y: 0, page: 0 }, pyEl = $('py');
   function pyRender() {
     if (!py.buf) { pyEl.className = ''; return; }
     pyEl.textContent = '';
     const b = document.createElement('span'); b.className = 'buf'; b.textContent = py.buf; pyEl.appendChild(b);
     if (!py.list.length) { const n = document.createElement('span'); n.className = 'none'; n.textContent = '无此字'; pyEl.appendChild(n); }
-    py.list.slice(0, 9).forEach((ch, i) => {
+    py.list.slice(py.page * 9, py.page * 9 + 9).forEach((ch, i) => {
       const c = document.createElement('button'); c.type = 'button';
       const k = document.createElement('i'); k.textContent = i + 1; c.append(k, ch);
       c.addEventListener('click', () => { pyPick(i); ime.focus({ preventScroll: true }); });
       pyEl.appendChild(c);
     });
+    if (py.list.length > 9) { const n = document.createElement('span'); n.className = 'none'; n.textContent = (py.page + 1) + '/' + Math.ceil(py.list.length / 9) + ' · 句号翻页'; pyEl.appendChild(n); }
     pyEl.className = 'show';
     pyEl.style.left = clamp(py.x + 14, 8, state.W - 260) + 'px'; pyEl.style.top = clamp(py.y + 20, 8, state.H - 60) + 'px';
   }
   function pySet(buf) {
-    if (!py.buf && buf) { py.x = state.px > 0 ? state.px : state.W / 2; py.y = state.py > 0 ? state.py : state.H * 0.45; }
-    py.buf = buf;
-    const r = buf ? Lex.pinyin(buf) : { list: [], exact: false };
+    if (!py.buf && buf) {
+      if (state.yi) { const r = yiEl.getBoundingClientRect(); py.x = r.left - 14; py.y = r.bottom - 12; }   // 意境：候选贴在诗笺下面
+      else { py.x = state.px > 0 ? state.px : state.W / 2; py.y = state.py > 0 ? state.py : state.H * 0.45; }
+    }
+    py.buf = buf; py.page = 0;
+    const r = !buf ? { list: [], exact: false } : state.yi && MS.Yi ? { list: MS.Yi.cands(buf), exact: false } : Lex.pinyin(buf);   // 意境里能敲出库中任何一个字
     py.list = r.list; py.timer = r.exact ? 0.3 : 0;
     pyRender();
   }
   function pyClear() { py.buf = ''; py.list = []; py.timer = 0; pyEl.className = ''; }
   function pyPick(i) {
-    const ch = py.list[i], x = py.x, y = py.y;
+    const ch = py.list[py.page * 9 + i], x = py.x, y = py.y;
     if (!ch) return;
+    if (state.yi) { pyClear(); yiPush(ch); return; }
     pyClear(); wake(); yieldAuto(); commit(ch, x, y);
   }
   function typed(text) {
@@ -753,13 +811,16 @@
     const x0 = state.px > 0 ? state.px : state.W / 2, y0 = state.py > 0 ? state.py : state.H * 0.45, gap = glyphSize() * 0.95;
     const hans = Array.from(text).filter(isHan);
     for (const c of Array.from(text)) {
-      if (state.pinyin) {
+      if (state.pinyin || state.yi) {
         if (/[a-zA-Z]/.test(c)) { if (py.buf.length < 6) pySet(py.buf + c.toLowerCase()); continue; }
         if (py.buf) {
           if (c === ' ') pyPick(0); else if (/[1-9]/.test(c)) pyPick(+c - 1);
+          else if (c === '.' || c === '。' || c === ']') { if ((py.page + 1) * 9 < py.list.length) { py.page++; pyRender(); } }
+          else if (c === ',' || c === '，' || c === '[') { if (py.page > 0) { py.page--; pyRender(); } }
           continue;
         }
       }
+      if (state.yi) { if (isHan(c)) { yiPush(c); n++; } continue; }      // 意境：字入诗笺，不直接落纸
       if (c === '1' || c === '2' || c === '3') { setInk(+c - 1); continue; }
       if (!isHan(c)) continue;
       // 一次打出一个词：从笔尖起一字排开
@@ -789,9 +850,14 @@
       if (e.key === 'Escape') { e.preventDefault(); pyClear(); return; }
       if (e.key === 'Enter') { e.preventDefault(); pyPick(0); return; }
     }
+    if (state.yi && !py.buf && !composing) {
+      if (e.key === 'Enter') { e.preventDefault(); yiGo(); return; }
+      if (e.key === 'Backspace') { e.preventDefault(); yi.buf = Array.from(yi.buf).slice(0, -1).join(''); yi.done = false; yiRender(); return; }
+      if (e.key === 'Escape') { e.preventDefault(); if (yi.buf) { yi.buf = ''; yi.done = false; yiRender(); } else setYi(false); return; }
+    }
     if (document.activeElement !== ime && !(document.activeElement && document.activeElement.tagName === 'BUTTON' && (e.key === ' ' || e.key === 'Enter' || e.key === 'Tab'))) ime.focus({ preventScroll: true });
   });
-  window.addEventListener('paste', (e) => { const t = (e.clipboardData || window.clipboardData).getData('text'); if (t) { e.preventDefault(); typed(t.slice(0, 12)); } });
+  window.addEventListener('paste', (e) => { const t = (e.clipboardData || window.clipboardData).getData('text'); if (t) { e.preventDefault(); typed(t.slice(0, state.yi ? 40 : 12)); } });
   if (window.matchMedia('(hover: hover)').matches) ime.focus({ preventScroll: true });
 
   /* ---------- 主循环 ---------- */
@@ -838,7 +904,7 @@
       if (sn !== nightClass) { nightClass = sn; document.body.classList.toggle('night', sn); }
       return;
     }
-    tickAuto(dt);
+    tickAuto(dt); tickYi(dt);
     if (py.timer > 0 && (py.timer -= dt) <= 0) pyPick(0);
     Hand.update(dt);
     world.update(dt);

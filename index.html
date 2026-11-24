@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Ma+Shan+Zheng&family=Noto+Serif+SC:wght@400;600&display=swap" media="print" onload="this.media='all'">
-<link rel="stylesheet" href="css/style.css?v=06bf1474">
+<link rel="stylesheet" href="css/style.css?v=d2aa071c">
 </head>
 <body>
   <canvas id="ink" aria-hidden="true"></canvas>
@@ -27,11 +27,13 @@
     <button id="btn-trace" type="button" aria-pressed="false" data-tip="字形退回甲骨文" aria-label="溯源：字形从楷书倒退回甲骨文，再化形">溯源</button>
     <button id="btn-hand" type="button" aria-pressed="false" data-tip="手写一个字" aria-label="造字（手写）：在纸上写一个字，停笔后由程序判定">造字</button>
     <button id="btn-pinyin" type="button" aria-pressed="false" data-tip="敲拼音出字" aria-label="拟声（拼音）：不用系统输入法，直接敲拼音出字">拟声</button>
+    <button id="btn-yi" type="button" aria-pressed="false" data-tip="写一句诗，成一幅画" aria-label="意境：写一句诗（拼音、手写、输入法都行），按韵律找到相近的句子，把意象化成画">意境</button>
     <button id="btn-sound" type="button" aria-pressed="false" data-tip="开 / 关声音" aria-label="传音（声音）：古琴、古筝、琵琶、笛箫、编钟">传音</button>
     <button id="btn-shot" type="button" data-tip="存一张画" aria-label="留影：存一张画">留影</button>
   </nav>
 
   <aside class="verse" id="verse" aria-live="polite"></aside>
+  <div id="yi" aria-label="诗笺：写一句诗，回车成境"><span class="lab">意境</span><span class="txt" id="yi-txt" aria-live="polite"></span><button id="yi-go" type="button" data-tip="按韵律找到相近的句子，化成画（回车）">成境</button><button id="yi-x" type="button" data-tip="清掉这一句（Esc）">清</button></div>
   <div class="pair" id="pair" aria-live="polite"></div>
 
   <footer class="dock">
@@ -72,6 +74,7 @@
 
   <script src="js/shenglv-data.js?v=82e9f490"></script>
   <script src="js/shenglv-notes.js?v=142dc764"></script>
+  <script src="js/poem-data.js?v=737bc636"></script>
   <script src="js/luoshen-data.js?v=2976c10c"></script>
   <script src="js/pipa-data.js?v=7a8105b0"></script>
   <script src="js/chunjiang-data.js?v=b7980ba3"></script>
@@ -86,6 +89,7 @@
   <script src="js/wanxiang.js?v=5320e344"></script>
   <script src="js/diangu.js?v=a29d9af4"></script>
   <script src="js/lexicon.js?v=c5ab6f58"></script>
+  <script src="js/yijing.js?v=738e0339"></script>
   <script src="js/glyph.js?v=0ce40cee"></script>
   <script src="js/hand.js?v=f377a0f7"></script>
   <script src="js/audio.js?v=dc1626c3"></script>
@@ -94,6 +98,6 @@
   <script src="js/pipa.js?v=0d6caae2"></script>
   <script src="js/chunjiang.js?v=6dac43b8"></script>
   <script src="js/eggs.js?v=6490e944"></script>
-  <script src="js/main.js?v=43745f4b"></script>
+  <script src="js/main.js?v=2e7a8b3f"></script>
 </body>
 </html>

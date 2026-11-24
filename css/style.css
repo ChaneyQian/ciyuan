@@ -110,6 +110,29 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
 .verse .note b { font-weight: normal; color: var(--cinnabar); margin-bottom: .55em; display: inline-block; }
 .verse.leaving { opacity: 0; transition: opacity .6s; }
 
+/* —— 意境：一张诗笺，写一句诗，回车成境 —— */
+#yi {
+  position: fixed; left: 0; right: 0; top: 66px; margin: 0 auto; width: fit-content; max-width: min(760px, calc(100vw - 28px)); z-index: 6;
+  display: none; align-items: center; gap: 10px; padding: 7px 10px 8px 14px;
+  border: 1px solid rgba(var(--ink), .2); border-radius: 3px;
+  background: var(--paper); background: color-mix(in srgb, var(--paper) 86%, transparent); backdrop-filter: blur(3px);
+  box-shadow: 0 6px 22px rgba(0, 0, 0, .08);
+}
+#yi.show { display: flex; }
+#yi .lab { font-size: 11.5px; letter-spacing: .32em; color: var(--cinnabar); white-space: nowrap; }
+#yi .txt { font-family: var(--brush); font-size: 24px; line-height: 1.3; letter-spacing: .26em; min-width: 10.5em; min-height: 1.3em; color: rgba(var(--ink), .88); border-bottom: 1px solid rgba(var(--ink), .18); }
+#yi .txt:empty::before { content: '写一句诗，回车成境'; font-family: var(--text); font-size: 13px; letter-spacing: .22em; color: rgba(var(--ink), .42); }
+#yi button {
+  position: relative; font: inherit; font-size: 12.5px; letter-spacing: .2em; text-indent: .2em; padding: 5px 9px 6px; cursor: pointer; white-space: nowrap;
+  color: rgba(var(--ink), .8); background: transparent; border: 1px solid rgba(var(--ink), .22); border-radius: 2px;
+}
+#yi #yi-go { color: var(--cinnabar-deep); border-color: var(--cinnabar); }
+#yi button:hover { background: rgba(var(--ink), .07); }
+#yi.miss { animation: yimiss .5s; }
+@keyframes yimiss { 20% { transform: translateX(-7px); } 50% { transform: translateX(6px); } 80% { transform: translateX(-3px); } }
+body.scrolling #yi { display: none; }
+body.yi .chars button { border-style: dashed; }
+
 /* —— 对仗 —— */
 .pair {
   position: fixed; left: 50%; top: 13%; transform: translateX(-50%);
@@ -344,6 +367,8 @@ body.scrolling #sbar { display: flex; }
   .tools { right: 12px; top: 14px; gap: 6px; flex-wrap: wrap; justify-content: flex-end; max-width: calc(100vw - 100px); }
   .tools button { padding: 6px 10px 7px; font-size: 12.5px; letter-spacing: .16em; text-indent: .16em; }
   .verse { right: 14px; top: 46%; }
+  #yi { top: 92px; gap: 6px; padding: 6px 8px 7px 10px; }
+  #yi .txt { font-size: 20px; min-width: 7em; }
   .verse .col { font-size: 19px; }
   .verse .note { font-size: 11.5px; max-height: min(15em, 40vh); margin-right: 6px; padding-right: 8px; }
   .pair .line { font-size: 28px; }
