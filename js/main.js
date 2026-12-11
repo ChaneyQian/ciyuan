@@ -17,6 +17,7 @@
   const inkCanvas = $('ink'), stage = $('stage'), ime = $('ime');
   const ctx = stage.getContext('2d');
   const fluid = new MS.Fluid(inkCanvas);
+  if (MS.Style && MS.Style.bindFluid) MS.Style.bindFluid(fluid);
   const world = new MS.World(fluid);
   const Audio = MS.Audio, Lex = MS.Lex, Glyphs = MS.Glyphs, Hand = MS.Hand, Scroll = MS.Scroll;
   MS.world = world; MS.fluid = fluid;
@@ -269,7 +270,7 @@
     if (state.pinyin) parts.push('拟声已开：直接敲拼音 shan、yue、long');
     else if (!touchOnly) parts.push('键盘直接打字，字会活过来');
     if (state.hand) parts.push('造字已开：在纸上写一个字，停笔即判');
-    else parts.push('点字落笔，或按住拖到画里', '拖动落墨');
+    else parts.push('点字落笔，或按住拖到画里', state.style === 'sand' ? '拖动指尖划沙' : '拖动落墨');
     parts.push(touchOnly ? '长按字钮清除' : '右键字钮清除', '点物象后拖动移位、滚轮调远近');
     if (!touchOnly) parts.push('按住 Shift 泼水');
     const box = $('hint-mode'); box.textContent = '';
@@ -300,19 +301,19 @@
     selClean();
     refreshSide();
   });
-  /* 画风：水墨 / 沙画。换的是调色盘、流体的成像与画布上的一层沙粒；物象照旧 */
+  /* 画风：水墨 / 沙画。换的是调色盘、流体的成像、多层流沙动画与画布细沙纹理；物象照旧 */
   function applyStyle() {
     const name = MS.Style.set(state.style || 'ink'), sand = name === 'sand';
     state.style = name;
     fluid.sand = sand ? 1 : 0;
-    fluid.cfg.curl = sand ? 5 : 24; fluid.cfg.velDissipation = sand ? 1.7 : 0.55;      // 沙不像墨那样打旋，推一下就停
-    fluid.cfg.dyeDissipation = sand ? 0.2 : 0.14; fluid.cfg.negDissipation = sand ? 0.03 : null;   // 撒下的浮沙散得快些；手指划出的痕迹留得久
+    fluid.cfg.curl = sand ? 4 : 24; fluid.cfg.velDissipation = sand ? 1.85 : 0.55;      // 沙不像墨那样打旋，推一下就停
+    fluid.cfg.dyeDissipation = sand ? 0.18 : 0.14; fluid.cfg.negDissipation = sand ? 0.024 : null;   // 撒下的浮沙散得柔和；手指划出的痕迹留得久
     $('btn-style').textContent = '画风 · ' + MS.Style.label();
-    const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = sand ? (world.night ? '#0e0b0c' : '#f0cd8c') : (world.night ? '#080b10' : '#ece6d8');
+    const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = sand ? (world.night ? '#0c0a0b' : '#f2cf8c') : (world.night ? '#080b10' : '#ece6d8');
   }
   $('btn-style').addEventListener('click', () => {
-    state.style = MS.Style.next(); applyStyle(); savePrefs();
-    Audio.play('splash', { pan: 0 }); Audio.play('stage', { idx: 2 });
+    state.style = MS.Style.next(); applyStyle(); applyModes(); savePrefs();
+    Audio.play(state.style === 'sand' ? 'sand' : 'splash', { pan: 0, vol: 0.08, dur: 0.45 }); Audio.play('stage', { idx: 2 });
   });
   MS.setStyle = (name) => { state.style = name; applyStyle(); };
   $('lay-bg').addEventListener('click', () => { world.locked = !world.locked; selClean(); refreshSide(); });
@@ -558,7 +559,7 @@
     fluid.render();
     if (fluid.ok) g.drawImage(inkCanvas, 0, 0);
     else { g.fillStyle = world.col('paper', 1); g.fillRect(0, 0, c.width, c.height); }
-    if (MS.Style.name === 'sand') g.filter = 'sepia(1) saturate(1.6)';          // 与 style.css 里 #stage 上的滤镜一致
+    if (MS.Style.name === 'sand') g.filter = world.nightK > 0.5 ? 'sepia(0.22) saturate(1.1)' : 'sepia(0.32) saturate(1.15) contrast(1.03)';          // 与 style.css 里 #stage 上的柔暖滤镜一致
     g.drawImage(stage, 0, 0, c.width, c.height);
     g.filter = 'none';
     // 钤印、落款
@@ -614,34 +615,38 @@
       Audio.play('ink', { i: Math.round((1 - y / state.H) * 9), pan: (x / state.W * 2 - 1) * 0.7 });
     }
   }
-  /* 沙画：手指把沙拨开——中间一道亮痕，两边各堆起一道沙埂 */
+  /* 沙画：手指把沙拨开——中间一道透光柔痕，两边堆起连续微立体沙埂并扬起细砂 */
   let sandT = 0, sweep = 0;
   function sandStroke(x, y, vx, vy, sp) {
     const dx = x - lastX, dy = y - lastY, len = Math.hypot(dx, dy) || 1, nx = -dy / len, ny = dx / len;
-    const steps = Math.min(8, Math.ceil(len / 9)) || 1, wd = 12 + clamp(sp / 1400, 0, 1) * 6;
+    const steps = Math.min(36, Math.ceil(len / 4.5)) || 1, wd = 11 + clamp(sp / 1500, 0, 1) * 6;
+    const wAmp = -0.18, rAmp = -0.11;
     for (let i = 1; i <= steps; i++) {
       const u = i / steps, px = lastX + dx * u, py = lastY + dy * u;
-      fluid.splat(px, py, 0, 0, [-0.3, 0, 0], wd);
-      fluid.splat(px + nx * wd * 1.6, py + ny * wd * 1.6, 0, 0, [0, -0.22, 0], wd * 0.45);   // 沙埂记在第二路的负值里：不随浮沙散去
-      fluid.splat(px - nx * wd * 1.6, py - ny * wd * 1.6, 0, 0, [0, -0.22, 0], wd * 0.45);
+      fluid.splat(px, py, vx * 0.05 / steps, vy * 0.05 / steps, [wAmp, 0, 0], wd);
+      fluid.splat(px + nx * wd * 1.42, py + ny * wd * 1.42, 0, 0, [0, rAmp, 0], wd * 0.72);   // 沙埂记在第二路负值里：连续平滑、留得久
+      fluid.splat(px - nx * wd * 1.42, py - ny * wd * 1.42, 0, 0, [0, rAmp, 0], wd * 0.72);
     }
+    MS.Style.fingerSparks(x, y, vx, vy);
     const t = performance.now();
     if (t - sandT > 170 && sp > 60) { sandT = t; Audio.play('sand', { pan: (x / state.W * 2 - 1) * 0.7, vol: 0.03 + clamp(sp / 2400, 0, 1) * 0.05, dur: 0.3 }); }
   }
-  /* 沙画：字化成物时，四周撒一把沙 */
+  /* 沙画：字化成物时，四周倾洒一缕细沙并迸出浮光沙粒 */
   function scatter(x, y) {
-    for (let k = 0; k < 14; k++) {
-      const a = Math.random() * 6.2832, r = 24 + Math.random() * 90;
-      fluid.splat(x + Math.cos(a) * r, y + Math.sin(a) * r, 0, 0, [0.03 + Math.random() * 0.05, 0, 0], 4 + Math.random() * 6);
+    for (let k = 0; k < 12; k++) {
+      const a = Math.random() * 6.2832, r = 20 + Math.random() * 88;
+      fluid.splat(x + Math.cos(a) * r, y + Math.sin(a) * r, Math.cos(a) * 40, Math.sin(a) * 40, [0.022 + Math.random() * 0.035, 0, 0], 6 + Math.random() * 9);
     }
+    MS.Style.burst(x, y, 40);
     Audio.play('sand', { pan: (x / state.W * 2 - 1) * 0.7, vol: 0.05, dur: 0.55 });
   }
-  /* 沙画：清空时一掌从左抹到右，推着一道沙 */
+  /* 沙画：清空时一掌从左抹到右，柔和推动流沙与光纱 */
   function sweepStep(dt) {
     if (sweep <= 0) return;
-    const sx = (-0.12 + 1.24 * (sweep / 0.9)) * state.W;
-    for (let j = 0; j < 7; j++) fluid.splat(sx, state.H * (j + 0.5) / 7, 2400, (Math.random() - 0.5) * 300, [0.032, 0, 0], 64);
-    sweep += dt; if (sweep > 0.9) sweep = 0;
+    const u = sweep / 1.05, ep = u * u * (3 - 2 * u);
+    const sx = (-0.14 + 1.28 * ep) * state.W;
+    for (let j = 0; j < 6; j++) fluid.splat(sx, state.H * (j + 0.5) / 6, 1500, (Math.random() - 0.5) * 180, [0.011, 0, 0], 78);
+    sweep += dt; if (sweep > 1.05) sweep = 0;
   }
   function splash(x, y) {
     fluid.wash(x, y, 110, 0.72);
@@ -891,11 +896,15 @@
       Scroll.update(dt, state.W, state.H);
       if (Scroll.phase === 'view') showHint(); else if (hintOn && Scroll.phase !== 'open') { hintOn = false; hintEl.classList.remove('show'); }
       Glyphs.update(dt);
+      MS.Style.update(dt, state.W, state.H, world);
       fluid.step(dt); fluid.render();
       ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
       ctx.clearRect(0, 0, state.W, state.H);
+      const snVal = Scroll.cam ? Scroll.cam.n : 0, sCamX = Scroll.cam ? Scroll.cam.x : 0;
+      MS.Style.drawBack(ctx, state.W, state.H, snVal, { scroll: true, camX: sCamX });
       Scroll.draw(ctx);
-      MS.Style.grain(ctx, state.W, state.H, Scroll.cam ? Scroll.cam.n : 0);
+      MS.Style.grain(ctx, state.W, state.H, snVal);
+      MS.Style.drawFront(ctx, state.W, state.H, snVal, { scroll: true, camX: sCamX });
       Hand.update(dt);
       if (Scroll.active) Hand.draw(ctx, Scroll.vol.secs[Math.max(0, Scroll.cur | 0)].world);   // 写在画上的字
       Glyphs.draw(ctx);
@@ -910,13 +919,16 @@
     world.update(dt);
     Eggs.update(dt);
     Glyphs.update(dt);
+    MS.Style.update(dt, state.W, state.H, world);
     sweepStep(dt);
     fluid.step(dt);
     fluid.render();
     ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
     ctx.clearRect(0, 0, state.W, state.H);
+    MS.Style.drawBack(ctx, state.W, state.H, world.nightK);
     world.draw(ctx);
-    MS.Style.grain(ctx, state.W, state.H, world.nightK);          // 沙画：给物象打上沙粒（选框、字、题注不打）
+    MS.Style.grain(ctx, state.W, state.H, world.nightK);          // 沙画：给物象融上石英细沙质感（选框、字、题注不打）
+    MS.Style.drawFront(ctx, state.W, state.H, world.nightK);      // 沙画：前景堆沙边框、流沙金纱与互动沙粒
     drawSel();
     Hand.draw(ctx, world);
     Glyphs.draw(ctx);
@@ -925,14 +937,18 @@
     if (world.events.length) {
       for (const ev of world.events) {
         if (ev.x != null) ev.pan = (ev.x / state.W * 2 - 1) * 0.7;
-        if (ev.type === 'clear' && MS.Style.name === 'sand') { sweep = 0.001; Audio.play('sand', { vol: 0.11, dur: 1.1 }); }
+        if (ev.type === 'clear' && MS.Style.name === 'sand') { sweep = 0.001; MS.Style.startSweep(state.W, state.H); Audio.play('sand', { vol: 0.11, dur: 1.1 }); }
         Audio.play(ev.type, ev);
       }
       world.events.length = 0;
     }
     Audio.tick(dt, world);
     const nc = world.nightK > 0.5;
-    if (nc !== nightClass) { nightClass = nc; document.body.classList.toggle('night', nc); document.querySelector('meta[name=theme-color]').content = nc ? '#080b10' : '#ece6d8'; }
+    if (nc !== nightClass) {
+      nightClass = nc; document.body.classList.toggle('night', nc);
+      const sand = MS.Style.name === 'sand';
+      document.querySelector('meta[name=theme-color]').content = sand ? (nc ? '#0c0a0b' : '#f2cf8c') : (nc ? '#080b10' : '#ece6d8');
+    }
   }
   applyModes(); applyStyle();
   requestAnimationFrame(frame);

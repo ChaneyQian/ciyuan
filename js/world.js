@@ -150,9 +150,10 @@
     const wt = [s['春'], s['夏'], s['秋'], s['冬'], 0];
     wt[4] = Math.max(0, 1 - wt[0] - wt[1] - wt[2] - wt[3]);
     let r = 0, g = 0, b = 0, tot = 0;
+    const P = (MS.Style && MS.Style.pal) || PAL;
     for (let i = 0; i < 5; i++) {
       if (wt[i] <= 0) continue;
-      const c = PAL[names[i]] || PAL.ink;
+      const c = P[names[i]] || P.ink;
       r += wt[i] * lerp(c[0][0], c[1][0], k); g += wt[i] * lerp(c[0][1], c[1][1], k); b += wt[i] * lerp(c[0][2], c[1][2], k); tot += wt[i];
     }
     tot = tot || 1;
@@ -461,7 +462,8 @@
       const S = this.shape(e), c = document.createElement('canvas');
       c.width = S.cw; c.height = S.chh;
       const g = c.getContext('2d');
-      const ink = night ? '216,218,206' : '34,32,30';
+      const pal = (MS.Style && MS.Style.pal) || PAL;
+      const ink = (night ? pal.ink[1] : pal.ink[0]).join(',');
       const rr = mulberry(e.seed + 7);
       for (const { L, lw, x0, base, H0, ridge } of S.layers) {
         for (let x = 0; x < lw; x += 2) {

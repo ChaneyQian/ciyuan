@@ -491,15 +491,32 @@
     }
     ctx.restore();
 
-    // —— 装裱：上下绫边
-    const night = S.cam.n > 0.5, sand = MS.Style && MS.Style.name === 'sand';      // 沙画里绫边是堆在两头的两道厚沙
+    // —— 装裱：上下绫边（沙画里是柔和透光的上下堆沙台缘）
+    const night = S.cam.n > 0.5, sand = MS.Style && MS.Style.name === 'sand';
     for (const y of [0, H - bh]) {
-      ctx.fillStyle = sand ? (night ? 'rgba(26,19,14,0.97)' : 'rgba(78,47,21,0.94)') : night ? 'rgba(30,34,40,0.96)' : 'rgba(205,193,160,0.96)';
-      ctx.fillRect(W / 2 - hw, y, hw * 2, bh);
-      ctx.fillStyle = night ? 'rgba(226,224,210,0.2)' : 'rgba(60,50,36,0.3)';
-      ctx.fillRect(W / 2 - hw, y ? y : bh - 1.2, hw * 2, 1.2);
-      ctx.fillStyle = night ? 'rgba(226,224,210,0.07)' : 'rgba(90,70,40,0.1)';
-      for (let x = ((W / 2 - S.cam.x * k) % 46 + 46) % 46; x < W; x += 46) if (x > W / 2 - hw && x < W / 2 + hw) { ctx.beginPath(); ctx.arc(x, y + bh / 2, bh * 0.2, 0, TAU); ctx.fill(); }
+      if (sand) {
+        const g = ctx.createLinearGradient(0, y ? y - bh * 0.35 : 0, 0, y ? H : bh * 1.35);
+        if (y) {
+          g.addColorStop(0, night ? 'rgba(180,144,88,0)' : 'rgba(140,76,24,0)');
+          g.addColorStop(0.28, night ? 'rgba(72,56,36,0.52)' : 'rgba(116,60,20,0.68)');
+          g.addColorStop(0.55, night ? 'rgba(26,19,14,0.94)' : 'rgba(54,28,11,0.92)');
+          g.addColorStop(1, night ? 'rgba(14,11,10,0.98)' : 'rgba(34,17,6,0.96)');
+          ctx.fillStyle = g; ctx.fillRect(W / 2 - hw, y - bh * 0.35, hw * 2, bh * 1.35);
+        } else {
+          g.addColorStop(0, night ? 'rgba(14,11,10,0.98)' : 'rgba(34,17,6,0.96)');
+          g.addColorStop(0.45, night ? 'rgba(26,19,14,0.94)' : 'rgba(54,28,11,0.92)');
+          g.addColorStop(0.72, night ? 'rgba(72,56,36,0.52)' : 'rgba(116,60,20,0.68)');
+          g.addColorStop(1, night ? 'rgba(180,144,88,0)' : 'rgba(140,76,24,0)');
+          ctx.fillStyle = g; ctx.fillRect(W / 2 - hw, 0, hw * 2, bh * 1.35);
+        }
+      } else {
+        ctx.fillStyle = night ? 'rgba(30,34,40,0.96)' : 'rgba(205,193,160,0.96)';
+        ctx.fillRect(W / 2 - hw, y, hw * 2, bh);
+        ctx.fillStyle = night ? 'rgba(226,224,210,0.2)' : 'rgba(60,50,36,0.3)';
+        ctx.fillRect(W / 2 - hw, y ? y : bh - 1.2, hw * 2, 1.2);
+        ctx.fillStyle = night ? 'rgba(226,224,210,0.07)' : 'rgba(90,70,40,0.1)';
+        for (let x = ((W / 2 - S.cam.x * k) % 46 + 46) % 46; x < W; x += 46) if (x > W / 2 - hw && x < W / 2 + hw) { ctx.beginPath(); ctx.arc(x, y + bh / 2, bh * 0.2, 0, TAU); ctx.fill(); }
+      }
     }
     // —— 两根轴：开卷时向两边滚开
     if (S.u < 1) {

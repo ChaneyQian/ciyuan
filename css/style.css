@@ -15,21 +15,55 @@ body.night {
   --cinnabar-deep: #b0241e;
 }
 
-/* 沙画：灯箱的暖光作底，深褐的沙作字；夜里灯熄，沙泛月色 */
+/* 沙画：透光灯箱的琥珀暖光作底，深褐细沙作字；夜里灯熄，月下流沙泛金 */
 body.sand {
-  --paper: #f0cd8c;
-  --ink: 54, 33, 15;
-  --cinnabar: #8c3d16;
-  --cinnabar-deep: #6e2e10;
+  --paper: #f2cf8c;
+  --ink: 48, 27, 11;
+  --cinnabar: #9c4014;
+  --cinnabar-deep: #742c0c;
 }
 body.sand.night {
-  --paper: #0e0b0c;
-  --ink: 236, 212, 168;
-  --cinnabar: #d98a4a;
-  --cinnabar-deep: #b56a30;
+  --paper: #0c0a0b;
+  --ink: 242, 218, 170;
+  --cinnabar: #e2944c;
+  --cinnabar-deep: #be7230;
 }
-/* 物象里写死的颜色（月的冷白、梅的朱红）一并收成沙色，只留一点原来的色相 */
-body.sand #stage { filter: sepia(1) saturate(1.6); }
+/* 柔暖校色：把物象里写死的少数冷色收进透光琥珀沙色，同时保留多层流沙的通透层次 */
+body.sand #stage { filter: sepia(0.32) saturate(1.15) contrast(1.03); }
+body.sand.night #stage { filter: sepia(0.22) saturate(1.1); }
+/* 沙画界面微调：让底部字钮与左下角在堆沙前景上依然通透清晰 */
+body.sand .chars button {
+  background: rgba(255, 240, 204, .68);
+  border-color: rgba(74, 38, 14, .34);
+  box-shadow: 0 1px 6px rgba(42, 20, 6, .14), inset 0 1px 0 rgba(255, 250, 232, .55);
+  backdrop-filter: blur(4px);
+}
+body.sand .chars button:hover { background: rgba(255, 246, 220, .88); border-color: rgba(74, 38, 14, .7); }
+body.sand .hint { color: rgba(255, 242, 210, .86); text-shadow: 0 1px 6px rgba(24, 11, 3, .85); }
+body.sand .hint b.on { color: #fff4d6; }
+body.sand.night .chars button {
+  background: rgba(22, 17, 14, .68);
+  border-color: rgba(242, 218, 170, .3);
+  box-shadow: 0 1px 8px rgba(0, 0, 0, .45);
+}
+body.sand.night .hint { color: rgba(242, 218, 170, .72); }
+body.sand #side button, body.sand #side .lay {
+  background: rgba(255, 238, 198, .66);
+  backdrop-filter: blur(4px);
+  box-shadow: 0 1px 6px rgba(42, 20, 6, .16);
+}
+body.sand.night #side button, body.sand.night #side .lay {
+  background: rgba(22, 17, 14, .66);
+}
+body.sand .tools button {
+  background: rgba(255, 242, 210, .28);
+  backdrop-filter: blur(3px);
+}
+body.sand.night .tools button {
+  background: rgba(18, 14, 12, .38);
+}
+body.sand .verse .col { text-shadow: 0 0 12px rgba(255, 236, 192, .65); }
+body.sand.night .verse .col { text-shadow: 0 0 14px rgba(10, 8, 9, .85); }
 
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; overflow: hidden; }

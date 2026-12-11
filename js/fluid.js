@@ -173,16 +173,20 @@
         gl_FragColor = vec4(v, 0.0, 1.0);
       }`,
 
-    // 宣纸 + 墨：水墨晕染（原始风格）
+    // 宣纸 + 墨：水墨晕染（原始风格）与 沙画灯箱（多层光学透沙）
     display: `
       precision highp float;
       varying vec2 vUv, vL, vR, vT, vB;
       uniform sampler2D uDye;
+      uniform sampler2D uSandBed;
+      uniform sampler2D uSandGrain;
       uniform vec2 resolution;
       uniform float night;
       uniform float time;
       uniform vec3 tint;
       uniform float sand;
+      uniform float hasBed;
+      uniform float hasGrain;
       float hash (vec2 p) {
         p = fract(p * vec2(123.34, 456.21));
         p += dot(p, p + 45.32);
@@ -204,36 +208,87 @@
         vec2 q = vUv - 0.5;
         float vig = smoothstep(0.35, 0.95, length(q * vec2(1.0, 0.85)));
 
-        vec3 d = max(texture2D(uDye, vUv).rgb, 0.0);
+        vec3 raw = texture2D(uDye, vUv).rgb;
+        vec3 d = max(raw, 0.0);
         // 墨的边缘比中心深（水渍边），用浓度梯度近似
         vec3 dl = texture2D(uDye, vL).rgb, dr = texture2D(uDye, vR).rgb;
         vec3 dt = texture2D(uDye, vT).rgb, db = texture2D(uDye, vB).rgb;
         float tot = d.r + d.g + d.b;
         if (sand > 0.5) {
-          // —— 沙画：灯箱上的沙。墨的浓淡变成沙粒的疏密；沙不透光，厚处一层压一层
-          vec2 cell = floor(px / 1.5);
-          float g1 = hash(cell), g2 = hash(cell + 17.3);
-          float glow = 1.0 - smoothstep(0.08, 0.92, length(q * vec2(1.0, 1.12)));
-          float lamp = vnoise(px * 0.005) * 0.07 - 0.035;                         // 灯管不匀
-          float wipe = smoothstep(0.06, 0.2, -texture2D(uDye, vUv).r);           // 手指拨开的地方：沙量记成负的
-          vec3 light = (mix(vec3(0.66, 0.38, 0.15), vec3(1.0, 0.88, 0.62), glow) + lamp) * tint * (1.0 + 0.09 * wipe);
-          float ridge = max(-texture2D(uDye, vUv).g, 0.0) * (1.0 - wipe);        // 沙埂：拨到两边堆起来的沙，记在另一路的负值里，和指痕一样留得久
-          float amt = d.r * 2.7 + d.g * 2.1 + d.b * 2.1 + ridge * 3.2;
-          float sweep = vnoise(vec2(px.x * 0.0035 + px.y * 0.0012, px.y * 0.028 - px.x * 0.006));   // 手掌扫过留下的一道道
-          float thin = 0.032 + 0.045 * smoothstep(0.4, 0.9, sweep) + 0.05 * (1.0 - glow) * (1.0 - glow);   // 台面先铺一层薄沙，扫得不匀，边上更厚
-          float cover = 1.0 - exp(-amt * 1.7) + thin * (1.0 - wipe);
-          float on = step(g1, cover);
-          float thick = smoothstep(0.45, 1.0, cover);
-          float gx = (dr.r + dr.g + dr.b) - (dl.r + dl.g + dl.b), gy = (dt.r + dt.g + dt.b) - (db.r + db.g + db.b);
-          float rim = clamp((gy - gx) * 0.9, -0.25, 0.25);                        // 沙堆迎光的一侧略亮
-          vec3 grainc = mix(vec3(0.40, 0.23, 0.09), vec3(0.14, 0.075, 0.03), thick) * (0.78 + 0.44 * g2);
-          grainc += d.g * vec3(0.20, 0.02, 0.0) + d.b * vec3(0.0, 0.05, 0.04) + rim * vec3(0.22, 0.14, 0.06);
-          vec3 sday = mix(light, grainc, on * mix(0.8, 1.0, thick));
-          // 夜：灯箱熄了，沙自己泛着月色
-          vec3 nbg = vec3(0.052, 0.042, 0.046) * (0.55 + 0.7 * glow) * (1.0 - 0.45 * wipe);
-          vec3 ngrain = vec3(0.90, 0.80, 0.62) * (0.55 + 0.5 * g2) * mix(0.75, 1.0, thick);
-          ngrain += d.g * vec3(0.10, -0.06, -0.10) + d.b * vec3(-0.12, 0.0, 0.06);
-          vec3 snight = mix(nbg, ngrain, on * mix(0.5, 1.0, thick));
+          // —— 沙画：透光灯箱上的细石英沙。连续光学透射 + 微粒浮雕，告别二值噪点
+          float glow = 1.0 - smoothstep(0.06, 0.92, length(q * vec2(0.96, 1.08)));
+          float breathe = 1.0 + 0.016 * sin(time * 0.65 + vUv.x * 2.2) + 0.01 * cos(time * 0.42 - vUv.y * 1.9);
+          // 细沙微粒纹理：优先采样 Nano Banana 生成的无缝石英微粒贴图，辅以多尺度程序细纹
+          float gTex = hasGrain > 0.5
+            ? (texture2D(uSandGrain, px / 280.0).r * 0.62 + texture2D(uSandGrain, px / 620.0 + vec2(0.37, 0.61)).g * 0.38)
+            : (vnoise(px * 0.38) * 0.55 + vnoise(px * 0.14 + 9.2) * 0.45);
+          float gSpark = hash(floor(px / 1.4));
+          float grainDelta = (gTex - 0.5) * 0.52 + (gSpark - 0.5) * 0.14;
+
+          // 灯箱底沙：优先使用真实透光沙盘贴图，柔和呼吸微动
+          vec2 bedUv = clamp((vUv - 0.5) * (0.985 + 0.008 * sin(time * 0.25)) + 0.5 + vec2(sin(time * 0.18) * 0.003, cos(time * 0.14) * 0.002), 0.002, 0.998);
+          float sweepArc = vnoise(vec2(px.x * 0.0028 + px.y * 0.0014, px.y * 0.019 - px.x * 0.0045));
+          vec3 procBed = mix(vec3(0.68, 0.41, 0.17), vec3(0.99, 0.89, 0.66), glow);
+          procBed *= 0.94 + 0.08 * sweepArc + grainDelta * 0.07;
+          vec3 bedDay = hasBed > 0.5 ? texture2D(uSandBed, bedUv).rgb : procBed;
+          bedDay = mix(bedDay, procBed, 0.28) * tint * breathe;
+
+          // 手指拨开的亮痕：边缘保留细沙拖丝与零星滞留沙粒，不再是生硬色块
+          float wipeRaw = max(-raw.r, 0.0);
+          float bristle = (vnoise(px * 0.065 + vec2(time * 0.02, 0.0)) - 0.5) * 0.11 + (gTex - 0.5) * 0.18;
+          float wipe = smoothstep(0.05, 0.32, wipeRaw + bristle * smoothstep(0.02, 0.18, wipeRaw));
+          vec3 clearGlass = mix(vec3(0.95, 0.76, 0.45), vec3(1.0, 0.95, 0.80), glow) * tint * breathe;
+          clearGlass *= 1.0 + (gTex - 0.5) * 0.05;
+          // 亮痕中心偶尔残留一两粒极细反光石英砂
+          float stray = smoothstep(0.87, 0.98, gTex * 0.7 + gSpark * 0.3) * wipe * 0.22;
+          vec3 baseDay = mix(bedDay, clearGlass, wipe * 0.88);
+          baseDay = mix(baseDay, vec3(0.46, 0.25, 0.09), stray);
+
+          // 沙埂（被推到两边的沙）与落沙：按比尔-朗伯光学厚度透出琥珀→焦糖→深褐
+          float ridge = max(-raw.g, 0.0) * (1.0 - wipe * 0.86);
+          float amt = d.r * 2.15 + d.g * 1.7 + d.b * 1.7 + ridge * 2.95;
+          float cov = 1.0 - exp(-amt * 1.38);
+          // 只在有沙与过渡边缘强化真实沙粒质感，空盘保持通透洁净
+          float edgeBand = cov * (1.0 - cov) * 4.0;
+          float covG = clamp(cov + grainDelta * (0.16 * smoothstep(0.02, 0.25, cov) + 0.34 * edgeBand), 0.0, 1.0);
+          float vis = smoothstep(0.03, 0.96, covG);
+
+          // 三维沙堆斜坡迎光浮雕（由流体与沙埂高度梯度计算法线）
+          float hl = max(dl.r, 0.0) + max(dl.g, 0.0) + max(dl.b, 0.0) + max(-dl.g, 0.0) * 1.4;
+          float hr = max(dr.r, 0.0) + max(dr.g, 0.0) + max(dr.b, 0.0) + max(-dr.g, 0.0) * 1.4;
+          float ht = max(dt.r, 0.0) + max(dt.g, 0.0) + max(dt.b, 0.0) + max(-dt.g, 0.0) * 1.4;
+          float hb = max(db.r, 0.0) + max(db.g, 0.0) + max(db.b, 0.0) + max(-db.g, 0.0) * 1.4;
+          float slope = clamp((ht - hb - (hr - hl)) * 1.35, -0.45, 0.45);
+          float rimGlow = smoothstep(0.08, 0.42, covG) * (1.0 - smoothstep(0.42, 0.82, covG));
+
+          // 透光沙色阶：薄沙透暖金琥珀 → 中沙呈焦糖赭褐 → 厚沙如天鹅绒深咖
+          vec3 thinAmber = vec3(0.76, 0.45, 0.15);
+          vec3 midSienna = vec3(0.39, 0.19, 0.062);
+          vec3 deepUmber = vec3(0.115, 0.058, 0.024);
+          vec3 sandCol = vis < 0.5
+            ? mix(thinAmber, midSienna, vis * 2.0)
+            : mix(midSienna, deepUmber, (vis - 0.5) * 2.0);
+          sandCol *= 0.88 + 0.24 * gTex;
+          // 透光边缘暖金散射 + 沙堆斜面受光 + 朱/青矿物微暖色相
+          sandCol += rimGlow * vec3(0.16, 0.085, 0.02);
+          sandCol += slope * vec3(0.18, 0.11, 0.045) * smoothstep(0.1, 0.6, vis);
+          sandCol += d.g * vec3(0.14, 0.025, 0.005) + d.b * vec3(0.0, 0.035, 0.03);
+          // 细微石英反光点
+          sandCol += smoothstep(0.955, 0.995, gSpark * 0.55 + gTex * 0.45) * vec3(0.24, 0.17, 0.08) * (1.0 - vis * 0.5);
+          vec3 sday = mix(baseDay, sandCol, vis);
+
+          // 夜：灯箱熄灭，暗墨玻璃台面上沙粒泛起月下暖金微光
+          float bedLum = dot(bedDay, vec3(0.299, 0.587, 0.114));
+          vec3 nbg = vec3(0.038, 0.032, 0.038) * (0.62 + 0.68 * glow) + vec3(0.032, 0.024, 0.014) * bedLum;
+          nbg *= 1.0 - 0.52 * wipe;
+          // 月光下细微底沙光泽（柔和而不刺眼）
+          nbg += smoothstep(0.68, 0.98, gTex) * vec3(0.055, 0.044, 0.028) * (1.0 - wipe) * (0.4 + 0.6 * glow);
+          vec3 nSand = mix(vec3(0.66, 0.54, 0.34), vec3(0.96, 0.85, 0.62), smoothstep(0.15, 0.85, vis));
+          nSand *= 0.82 + 0.36 * gTex;
+          nSand += slope * vec3(0.14, 0.11, 0.07);
+          nSand += d.g * vec3(0.10, -0.04, -0.08) + d.b * vec3(-0.08, 0.02, 0.07);
+          vec3 snight = mix(nbg, nSand, vis * mix(0.68, 0.96, vis));
+
           float nn = smoothstep(0.0, 0.82, night);                               // 卷里的夜只到八分：沙画里灯箱这时已经熄尽，不留半明半暗的浑色
           gl_FragColor = vec4(mix(sday, snight, nn), 1.0);
           return;
@@ -307,6 +362,9 @@
     const vs = this._shader(gl.VERTEX_SHADER, VERT);
     this.prog = {};
     for (const k in FRAG) this.prog[k] = this._program(vs, this._shader(gl.FRAGMENT_SHADER, FRAG[k]));
+    this._dummyTex = this._makeTex(null, gl.CLAMP_TO_EDGE);
+    this.sandBedTex = null;
+    this.sandGrainTex = null;
     this.t0 = performance.now();
     this.ok = true;
     this.resize();
@@ -518,6 +576,32 @@
     this._blit(this.dye.write); this.dye.swap();
   };
 
+  Fluid.prototype._makeTex = function (img, wrap) {
+    const gl = this.gl, tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
+    if (img) {
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    } else {
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([128, 128, 128, 255]));
+    }
+    return tex;
+  };
+  /* 注入沙画灯箱底图与无缝细沙微粒贴图（本地 file:// 若跨域受限则自动退回程序纹理） */
+  Fluid.prototype.setSandTextures = function (bedImg, grainImg) {
+    if (!this.ok) return;
+    const gl = this.gl;
+    try {
+      if (bedImg && !this.sandBedTex) this.sandBedTex = this._makeTex(bedImg, gl.CLAMP_TO_EDGE);
+      if (grainImg && !this.sandGrainTex) this.sandGrainTex = this._makeTex(grainImg, gl.REPEAT);
+    } catch (err) { /* 静默退回程序沙纹 */ }
+  };
+
   Fluid.prototype.render = function () {
     if (!this.ok) return;
     const gl = this.gl, u = this._use('display');
@@ -525,9 +609,15 @@
     gl.uniform2f(u.resolution, gl.drawingBufferWidth, gl.drawingBufferHeight);
     gl.uniform1f(u.night, this.night);
     gl.uniform1f(u.sand, this.sand || 0);
+    gl.uniform1f(u.hasBed, this.sandBedTex ? 1 : 0);
+    gl.uniform1f(u.hasGrain, this.sandGrainTex ? 1 : 0);
     gl.uniform1f(u.time, (performance.now() - this.t0) / 1000);
     gl.uniform3f(u.tint, this.tint[0], this.tint[1], this.tint[2]);
     gl.uniform1i(u.uDye, this._bind(0, this.dye.read));
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.sandBedTex || this._dummyTex);
+    gl.uniform1i(u.uSandBed, 1);
+    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, this.sandGrainTex || this._dummyTex);
+    gl.uniform1i(u.uSandGrain, 2);
     this._blit(null);
   };
 
